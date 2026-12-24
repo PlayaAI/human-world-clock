@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Human World Clock</title>
+<meta name="description" content="A world clock built around people: live day and night on a globe or flat map, and which friends are good to call right now.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<main class="stage" aria-label="Earth">
+  <header class="top">
+    <button class="me" id="me" title="Change your city and hours"><span id="meTime">--:--</span><span id="meWhere"></span></button>
+    <div class="seg" role="group" aria-label="View">
+      <button id="vGlobe" aria-pressed="true">Globe</button><button id="vFlat" aria-pressed="false">Flat</button>
+    </div>
+  </header>
+  <div class="view" id="view" tabindex="0" role="application" aria-label="Earth. Drag to turn it, arrow keys to move, plus and minus to zoom.">
+    <div class="glow" id="glow"></div>
+    <canvas id="earth" aria-hidden="true"></canvas>
+    <svg id="leads" aria-hidden="true"></svg><div id="pins"></div>
+    <p class="loading" id="loading">Drawing the Earth…</p>
+  </div>
+  <section class="time" aria-label="Look ahead">
+    <div class="timehead"><button id="play" class="round" aria-label="Play the next 24 hours"></button>
+      <output id="when" class="grow" for="scrub">Now</output><button id="best" class="text">Best moment</button><button id="now" class="text" hidden>Back to now</button></div>
+    <div class="track"><div id="bars" aria-hidden="true"></div><input type="range" id="scrub" min="0" max="1440" step="10" value="0" aria-label="Look ahead up to 24 hours"><div id="ticks" aria-hidden="true"></div></div>
+  </section>
+  <nav class="earths" aria-label="Choose an Earth"><div id="picker"></div><span id="ename"></span><button id="surprise" class="text">Surprise me</button></nav>
+</main>
+<aside class="rail" aria-label="Friends">
+  <header><h1 id="headline">Friends</h1></header>
+  <p class="note" id="sample" hidden>Sample people. Add a friend and they disappear.</p>
+  <div id="list"></div>
+  <footer><button id="add" class="primary">Add a friend</button>
+    <label class="check"><input type="checkbox" id="daily"> New Earth every day</label>
+    <label class="check"><input type="checkbox" id="h24"> 24-hour time</label>
+    <button id="export" class="text">Save friends to a file</button><button id="import" class="text">Load friends</button><input type="file" id="file" accept=".json,application/json" hidden></footer>
+</aside>
+<dialog id="dlg" aria-labelledby="dlgTitle"><form id="form" novalidate>
+  <h2 id="dlgTitle">Add a friend</h2>
+  <div class="row friendonly"><label class="photo" for="fPhoto"><span id="fFace" class="face"></span><span>Photo</span><input type="file" id="fPhoto" accept="image/*"></label>
+    <label class="grow">Name<input id="fName" autocomplete="off" maxlength="40"></label></div>
+  <label class="combo">City<input id="fCity" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fCities" aria-autocomplete="list"><ul id="fCities" role="listbox" hidden></ul></label>
+  <fieldset class="hours"><legend id="hoursLegend">Happy to get calls</legend><label>From<select id="fFrom"></select></label><label>Until<select id="fTo"></select></label></fieldset>
+  <label class="check friendonly"><input type="checkbox" id="fWork"> At work on weekdays, 9 to 6</label>
+  <div class="friendonly">
+    <label>Phone, with country code<input id="fPhone" type="tel" placeholder="+44 …" autocomplete="off"></label>
+    <label>Or a video link<input id="fLink" type="url" placeholder="https://" autocomplete="off"></label>
+    <label>Call them on<select id="fVia"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="facetime">FaceTime</option><option value="link">Video link</option></select></label>
+  </div>
+  <p class="error" id="fError" role="alert"></p>
+  <div class="acts"><button type="button" id="fDelete" class="text" hidden>Remove</button><span class="grow"></span><button type="button" id="fCancel" class="text">Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="earths.js"></script>
+<script src="globe.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
