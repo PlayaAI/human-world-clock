@@ -25,8 +25,10 @@ const span = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' 
 // Sample people only: shown until the first real friend is saved, never stored.
 const S = (name, n, c, lat, lon, tz, from = 480, to = 1320, work = false) => ({ id: 's-' + name, sample: true, name, city: { n, c, lat, lon, tz }, from, to, work });
 const SAMPLES = [S('Maya', 'London', 'United Kingdom', 51.5, -.12, 'Europe/London', 480, 1380, true), S('Kenji', 'Tokyo', 'Japan', 35.69, 139.75, 'Asia/Tokyo', 420, 1380), S('Lucía', 'Buenos Aires', 'Argentina', -34.6, -58.4, 'America/Argentina/Buenos_Aires', 540, 0), S('Omar', 'Dubai', 'United Arab Emirates', 25.23, 55.28, 'Asia/Dubai', 480, 1380), S('Jonah', 'New York', 'New York, USA', 40.75, -73.98, 'America/New_York', 420, 1350, true), S('Zoe', 'Sydney', 'Australia', -33.92, 151.19, 'Australia/Sydney', 390, 1290), S('Amara', 'Lagos', 'Nigeria', 6.44, 3.39, 'Africa/Lagos'), S('Priya', 'Mumbai', 'India', 19.02, 72.86, 'Asia/Kolkata', 450, 1350, true)];
+// A site can show a list of its own to visitors who have none saved: <meta name="friends" content="friends.json">
+const LIST = document.querySelector('meta[name=friends]')?.content; let waiting = !!LIST && !ls.get('friends', []).length;
 let friends = ls.get('friends', []), home = ls.get('home', null), cities = [], selected = null, ahead = 0;
-const people = () => friends.length ? friends : SAMPLES;
+const people = () => friends.length || waiting ? friends : SAMPLES;
 const sysTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const me = () => home || { city: guess, from: 480, to: 1380 };
 let guess = { n: sysTz.split('/').pop().replace(/_/g, ' '), c: '', lat: 20, lon: -new Date().getTimezoneOffset() / 4, tz: sysTz };
@@ -222,9 +224,9 @@ function paint() {
   info.sort((a, b) => (a.k ?? 0) - (b.k ?? 0) || title(a.f).localeCompare(title(b.f)));
   const nx = info.filter(i => i.g === 'next'), lim = nx[Math.min(2, nx.length - 1)]?.k; soon = nx.filter(i => Math.round(i.k) <= Math.round(lim)).map(i => i.f.id); order = info.map(i => i.f.id);
   const good = info.filter(i => i.g === 'good').length, n = placed().length;
-  $('headline').textContent = (good === n && n > 1 ? 'Everyone is' : good ? `${good} of ${n}` : 'Nobody') + ' available' + (ahead ? ' at ' + mine(ms) : ' now');
+  $('headline').textContent = waiting ? 'Friends' : (good === n && n > 1 ? 'Everyone is' : good ? `${good} of ${n}` : 'Nobody') + ' available' + (ahead ? ' at ' + mine(ms) : ' now');
   const d = local(me().city.tz, ms); $('meTime').textContent = clock(mins(d)); $('meWhere').textContent = `${me().city.n}, ${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-  $('sample').hidden = !!friends.length;
+  $('sample').hidden = !!friends.length || waiting;
   for (const [id, r] of rows) if (!ps.some(f => f.id === id)) { r.remove(); rows.delete(id); }
   for (const { f, st, g, k } of info) {
     let r = rows.get(f.id); const sig = JSON.stringify([f, h24]);
@@ -340,7 +342,7 @@ $('fCancel').onclick = () => $('dlg').close(); $('dlg').addEventListener('close'
 $('form').addEventListener('submit', e => {
   e.preventDefault(); const bad = (m, n) => { $('fError').textContent = m; n.focus(); };
   if (!form.city) return bad('Pick a city from the list.', $('fCity')); const from = +$('fFrom').value, to = +$('fTo').value;
-  if (form.id === 'home') { home = { city: form.city, from, to }; keep(); $('dlg').close(); fly(home.city.lon, home.city.lat); return paint(); }
+  if (form.id === 'home') { home = { city: form.city, from, to }; ls.set('home', home); $('dlg').close(); fly(home.city.lon, home.city.lat); return paint(); }
   const phone = $('fPhone').value.trim(), link = $('fLink').value.trim(), num = phone.replace(/[^\d+]/g, '');
   if (phone && !/^\+\d{6,15}$/.test(num)) return bad('Start the phone number with + and the country code, like +44.', $('fPhone'));
   if (link && !/^https:\/\/\S+$/.test(link)) return bad('The video link needs to start with https://', $('fLink'));
@@ -352,7 +354,7 @@ let toastT; function toast(text, undo) { const t = $('toast'); t.textContent = t
 
 // ---------- saving ----------
 // Everything stays in this browser's localStorage. Nothing is sent anywhere.
-const keep = () => { ls.set('friends', friends); ls.set('home', home); };
+const keep = () => { waiting = false; ls.set('friends', friends); ls.set('home', home); };
 
 // ---------- a file of friends, to move them between browsers ----------
 $('export').onclick = () => {
@@ -362,14 +364,17 @@ $('export').onclick = () => {
 $('import').onclick = () => $('file').click();
 const okCity = c => { try { return !!c && typeof c.n === 'string' && isFinite(c.lat) && isFinite(c.lon) && !!new Intl.DateTimeFormat('en', { timeZone: c.tz }) && typeof c.tz === 'string'; } catch { return false; } };
 const okTime = m => Number.isInteger(m) && m >= 0 && m <= 1440;
-$('file').onchange = async e => {
-  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-  let d; try { d = JSON.parse(await file.text()); } catch { return toast("That file couldn't be read."); }
+function readFriends(d) {
   const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-  const add = (Array.isArray(d?.friends) ? d.friends : []).filter(f => f && typeof f.id === 'string' && /^[\w-]{1,64}$/.test(f.id) && text(f.name, 40).trim()).map(f => ({
+  return (Array.isArray(d?.friends) ? d.friends : []).filter(f => f && typeof f.id === 'string' && /^[\w-]{1,64}$/.test(f.id) && text(f.name, 40).trim()).map(f => ({
     id: f.id, name: text(f.name, 40), city: okCity(f.city) ? { n: text(f.city.n, 80), c: text(f.city.c, 80), lat: +f.city.lat, lon: +f.city.lon, tz: f.city.tz } : null,
     from: okTime(f.from) ? f.from : 540, to: okTime(f.to) ? f.to : 1260, work: !!f.work, ...(f.guess === true ? { guess: true } : {}), phone: text(f.phone, 40), link: /^https:\/\//.test(f.link) ? text(f.link, 500) : '',
     via: ['whatsapp', 'phone', 'facetime', 'link'].includes(f.via) ? f.via : 'whatsapp', ...(okPhoto(f.photo) ? { photo: f.photo } : {}) }));
+}
+$('file').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  let d; try { d = JSON.parse(await file.text()); } catch { return toast("That file couldn't be read."); }
+  const add = readFriends(d);
   if (!add.length) return toast('There are no friends in that file.');
   const ids = new Set(add.map(f => f.id)), before = friends, was = home; friends = [...friends.filter(f => !ids.has(f.id)), ...add];
   if (!home && okCity(d.home?.city)) home = { city: d.home.city, from: okTime(d.home.from) ? d.home.from : 480, to: okTime(d.home.to) ? d.home.to : 1380 };
@@ -390,6 +395,7 @@ const first = firstEarth(); dress(EARTHS.find(e => e.id === first) || EARTHS[0])
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else paint(); });
 $('earth').addEventListener('webglcontextlost', e => { e.preventDefault(); tex = null; $('loading').hidden = false; $('loading').textContent = 'The Earth paused to save memory. Reload to bring it back; the times are still right.'; });
 setTimeout(function tick() { if (!playing && !document.hidden) paint(); setTimeout(tick, 6e4 - Date.now() % 6e4 + 50); }, 6e4 - Date.now() % 6e4 + 50);
+if (waiting) load(LIST, 'json').then(d => { if (waiting) friends = readFriends(d); }).catch(console.error).finally(() => { waiting = false; paint(); });
 load('data/cities.json', 'json').then(c => { cities = c.map(x => ({ ...x, k: [plain(x.n), ...(x.a ? [plain(x.a)] : [])] })); const last = plain(sysTz.split('/').pop().replace(/_/g, ' ')); const g = cities.find(x => x.tz === sysTz && x.k.includes(last)) || cities.find(x => x.tz === sysTz); if (g) { guess = { n: g.n, c: g.c, lat: g.lat, lon: g.lon, tz: g.tz }; if (!home) cam.lon = g.lon; paint(); } }).catch(console.error);
 if (gl) (async () => { try { const [w, n] = await Promise.all([load('data/world.json', 'json'), img('night.jpg')]); geo = decodeWorld(w); nightTex = gl.texture(n); n.close(); shots.clear(); await setEarth(first, false); } catch (e) { console.error(e); $('loading').textContent = "The Earth didn't load. Reload to try again; the times beside it are right."; } })();
 else { $('loading').textContent = "This browser can't draw the Earth. The times beside it still work."; setEarth(first); }

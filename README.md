@@ -28,6 +28,16 @@ The people you see at first are made up. They disappear when you add your first 
 
 Friends, photos and settings stay in your browser's local storage. There is no account, server or tracking, so clearing your browser data removes them. "Save friends to a file" gives you a copy, and "Load friends" brings it into another browser. That file is private, so don't commit it. A call button hands the number to the app you chose, and "Find on LinkedIn" searches for that friend's name on LinkedIn. Both only happen when you click.
 
+## Show your own list to visitors
+
+To put your friends on a site of your own, click "Save friends to a file", put the file next to `index.html` as `friends.json`, and add this to the `<head>`:
+
+```html
+<meta name="friends" content="friends.json">
+```
+
+Visitors who haven't added friends of their own will see yours. The file is public to anyone who can open the page, so leave out phone numbers and ask the people in it first.
+
 ## Add an Earth
 
 Each Earth is one entry in `EARTHS` in `earths.js`: page colours, a function that paints a 2:1 world map on a canvas, and a few numbers for how night looks. Add yours, put a 120 by 120 picture at `img/thumb-<id>.png`, and it shows up in the picker.
