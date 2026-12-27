@@ -33,6 +33,11 @@ void main(){
  float a=mix(1.,smoothstep(0.,.02,z),k);
  o=vec4(c*a,a); }`;
 
+// how one Earth looks at night, as uniforms for the shader above
+function look(f, sky) {
+  for (const n of ['soft', 'photo', 'lights', 'gloss', 'edge', 'mode', 'day', 'steps']) f(n, sky[n] || 0); f('duo', sky.map || 0);
+  for (const n of ['tint', 'lo', 'hi', 'lit', 'dusk']) f(n, ...(sky[n] || [0, 0, 0]));
+}
 function create(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'low-power' });
   if (!gl) return null;
@@ -60,8 +65,7 @@ function create(canvas) {
       gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, map); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, night); gl.uniform1i(loc('map'), 0); gl.uniform1i(loc('night'), 1);
       f('curve', cam.curve); f('lon0', (((cam.lon + 180) % 360 + 360) % 360 - 180) * D); f('lat0', cam.lat * D); f('scale', cam.scale); f('size', w, h); f('shift', 0, -cam.dy * 2); f('sun', sun.lon * D, sun.lat * D);
-      for (const n of ['soft', 'photo', 'lights', 'gloss', 'edge', 'mode', 'day', 'steps']) f(n, sky[n] || 0); f('duo', sky.map || 0);
-      for (const n of ['tint', 'lo', 'hi', 'lit', 'dusk']) f(n, ...(sky[n] || [0, 0, 0]));
+      look(f, sky);
       gl.drawElements(gl.TRIANGLES, ix.length, gl.UNSIGNED_SHORT, 0);
     }
   };
@@ -84,5 +88,5 @@ function sunTimes(ms, lat, lon) {
   if (c > 1) return { dark: true }; if (c < -1) return { light: true };
   const h = Math.acos(c) / D / 15 * 36e5; return { rise: noon - h, set: noon + h };
 }
-window.Globe = { create, project, sunAt, sunTimes };
+window.Globe = { create, project, sunAt, sunTimes, look, FS };
 })();
