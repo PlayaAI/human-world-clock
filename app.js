@@ -76,13 +76,16 @@ const img = n => { if (!shots.has(n)) shots.set(n, load('img/' + n, 'blob').then
 const now = () => Date.now() + ahead * 6e4;
 
 let painting = Promise.resolve();
-function texFor(e) { return painting = painting.catch(() => 0).then(() => paintTex(e)); }
-async function paintTex(e) { // one Earth is kept in graphics memory at a time
+const queue = job => painting = painting.catch(() => 0).then(job);
+const texFor = e => queue(async () => { // one Earth is kept in graphics memory at a time
   if (kept.has(e.id)) return kept.get(e.id);
-  const W = Math.min(gl.max, innerWidth < 600 ? 2048 : 3072), c = document.createElement('canvas'); c.width = W; c.height = W / 2;
+  return paintMap(e, Math.min(gl.max, innerWidth < 600 ? 2048 : 3072), c => gl.texture(c));
+});
+async function paintMap(e, W, use) { // the canvas is only good inside `use`
+  const c = document.createElement('canvas'); c.width = W; c.height = W / 2;
   const ctx = c.getContext('2d'); ctx.scale(W / 360, W / 360);
   if (e.id === 'chart') await Promise.all(['40px Fell', 'italic 40px Fell'].map(f => document.fonts.load(f).catch(() => 0)));
-  try { await e.paint(ctx, W, W / 2, geo, img); return gl.texture(c); }
+  try { await e.paint(ctx, W, W / 2, geo, img); return use(c); }
   finally { c.width = c.height = 0; for (const [n, p] of shots) { p.then(b => b.close(), () => 0); shots.delete(n); } }
 }
 let turn = 0;
@@ -218,10 +221,13 @@ function more(f) {
 }
 let sampleBars = '';
 const GROUPS = [['good', 'Available now'], ['next', 'Up next'], ['nocity', 'City needed']];
+function roll(ms) { // everyone, in the order the list shows them
+  return people().map(f => { if (!f.city) return { f, g: 'nocity' }; const st = status(f, ms); return st.s === 'good' ? { f, st, g: 'good', k: -st.left } : { f, st, g: 'next', k: waitFor(f, ms) }; })
+    .sort((a, b) => (a.k ?? 0) - (b.k ?? 0) || title(a.f).localeCompare(title(b.f)));
+}
 function paint() {
   const ms = now(), ps = people(), mine = t => clock(mins(local(me().city.tz, t)));
-  const info = ps.map(f => { if (!f.city) return { f, g: 'nocity' }; const st = status(f, ms); return st.s === 'good' ? { f, st, g: 'good', k: -st.left } : { f, st, g: 'next', k: waitFor(f, ms) }; });
-  info.sort((a, b) => (a.k ?? 0) - (b.k ?? 0) || title(a.f).localeCompare(title(b.f)));
+  const info = roll(ms);
   const nx = info.filter(i => i.g === 'next'), lim = nx[Math.min(2, nx.length - 1)]?.k; soon = nx.filter(i => Math.round(i.k) <= Math.round(lim)).map(i => i.f.id); order = info.map(i => i.f.id);
   const good = info.filter(i => i.g === 'good').length, n = placed().length;
   $('headline').textContent = waiting ? 'Friends' : (good === n && n > 1 ? 'Everyone is' : good ? `${good} of ${n}` : 'Nobody') + ' available' + (ahead ? ' at ' + mine(ms) : ' now');
@@ -279,8 +285,12 @@ function moment() {
 function seek(m) { stop(); const a = ahead, b = Math.max(0, Math.min(1440, m)); animate('time', 700, k => { ahead = a + (b - a) * k; moment(); }); }
 $('scrub').addEventListener('input', e => { stop(); anims = anims.filter(a => a.tag !== 'time'); ahead = +e.target.value; moment(); });
 $('now').onclick = () => seek(0);
-$('best').onclick = () => { // most friends good while you're up; the earliest wins a tie
+function bestMoment() { // most friends good while you're up; the earliest wins a tie
   let top = -1, m = 0; for (let i = 0; i < 96; i++) { const t = Date.now() + i * 9e5, s = meUp(t) ? score(t) : -1; if (s > top) { top = s; m = i * 15; } }
+  return { top, m };
+}
+$('best').onclick = () => {
+  const { top, m } = bestMoment();
   if (top < 1) return toast("Nobody's hours overlap with yours in the next 24 hours."); seek(m); toast(m ? `${top} of ${placed().length} are available then` : 'Right now is the best moment today');
 };
 $('play').onclick = () => { if (playing) return stop(); anims = anims.filter(a => a.tag !== 'time'); if (ahead >= 1430) ahead = 0; playing = performance.now(); redraw(); $('play').classList.add('stop'); $('play').setAttribute('aria-label', 'Stop'); };
@@ -399,5 +409,10 @@ if (waiting) load(LIST, 'json').then(d => { if (waiting) friends = readFriends(d
 load('data/cities.json', 'json').then(c => { cities = c.map(x => ({ ...x, k: [plain(x.n), ...(x.a ? [plain(x.a)] : [])] })); const last = plain(sysTz.split('/').pop().replace(/_/g, ' ')); const g = cities.find(x => x.tz === sysTz && x.k.includes(last)) || cities.find(x => x.tz === sysTz); if (g) { guess = { n: g.n, c: g.c, lat: g.lat, lon: g.lon, tz: g.tz }; if (!home) cam.lon = g.lon; paint(); } }).catch(console.error);
 if (gl) (async () => { try { const [w, n] = await Promise.all([load('data/world.json', 'json'), img('night.jpg')]); geo = decodeWorld(w); nightTex = gl.texture(n); n.close(); shots.clear(); await setEarth(first, false); } catch (e) { console.error(e); $('loading').textContent = "The Earth didn't load. Reload to try again; the times beside it are right."; } })();
 else { $('loading').textContent = "This browser can't draw the Earth. The times beside it still work."; setEarth(first); }
-window.HWC = { cam, setEarth, redraw }; // handy in the console
+window.HWC = { cam, setEarth, redraw, // handy in the console, and what space.js is built on
+  clock, rough, span, local, mins, short, title, place, cityKey, tone, initials, okPhoto, me, meUp, roll, status, score, bestMoment, nextBoth, ways, load, calm, DAYS, MONTHS,
+  get h24() { return h24; }, get earth() { return earth || EARTHS.find(e => e.id === first); }, get ready() { return !!geo; }, get ahead() { return ahead; }, get selected() { return selected; },
+  paintMap: (e, W, use) => queue(() => paintMap(e, W, use)),
+  // hand the page back as 3D left it
+  resume(s) { stop(); ahead = s.ahead; if (s.earth !== earth?.id) pick(s.earth); if (s.selected) { selected = null; select(s.selected); } moment(); } };
 }
